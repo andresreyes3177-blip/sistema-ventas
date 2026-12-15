@@ -2685,12 +2685,12 @@ function refreshFiltroLocalidad() {
 
 // Segmenta a cada cliente según sus ventas REALES (no según la etiqueta
 // manual "Estado comercial", que no siempre se mantiene al día):
-//  - activo:    compró en los últimos 6 meses (el mes en curso y los 5 anteriores)
-//  - perdido:   compró alguna vez, pero no en esos 6 meses
+//  - activo:    compró en los últimos 4 meses (el mes en curso y los 3 anteriores)
+//  - perdido:   compró alguna vez, pero no en esos 4 meses
 //  - prospecto: nunca registró una compra
 // y además marca "nuevo del año" si su PRIMERA compra de todo el historial
 // fue en el año en curso (un cliente nuevo también cuenta como activo).
-const SEGMENTO_MESES_ACTIVO = 6;
+const SEGMENTO_MESES_ACTIVO = 4;
 function segmentoCliente(clienteId) {
   const meses = cache.consumoPorClienteMes[clienteId] || {};
   const clavesConVenta = Object.keys(meses).filter(k => meses[k].total > 0 || meses[k].cantidad > 0).sort();
