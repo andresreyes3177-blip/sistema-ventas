@@ -635,7 +635,7 @@
       <p class="hint">Ordenado de la Localidad que hace más tiempo no visitás a la más reciente — para no repetir siempre las mismas y dejar otras de lado. Las localidades nunca visitadas aparecen primero.</p>
       <div class="table-scroll">
         <table>
-          <thead><tr><th>Localidad</th><th>Clientes</th><th>Última visita</th><th>Días sin visitar</th><th>Visitas (últimos 6 meses)</th></tr></thead>
+          <thead><tr><th>Localidad</th><th>Clientes</th><th>Última visita</th><th>Días sin visitar</th><th>Visitas (últimos 12 meses)</th></tr></thead>
           <tbody id="vstPanoramaTbody"></tbody>
         </table>
       </div>
@@ -5591,8 +5591,8 @@ document.getElementById('vstLocalidad').addEventListener('change', renderVstClie
 // visitadas van primero, con máxima prioridad.
 function renderPanoramaVisitas(localidades) {
   const hoy = new Date();
-  const dHaceSeisMeses = new Date(hoy.getFullYear(), hoy.getMonth() - 6, hoy.getDate());
-  const corteSeisMeses = `${dHaceSeisMeses.getFullYear()}-${String(dHaceSeisMeses.getMonth() + 1).padStart(2, '0')}-${String(dHaceSeisMeses.getDate()).padStart(2, '0')}`;
+  const dHaceDoceMeses = new Date(hoy.getFullYear(), hoy.getMonth() - 12, hoy.getDate());
+  const corteDoceMeses = `${dHaceDoceMeses.getFullYear()}-${String(dHaceDoceMeses.getMonth() + 1).padStart(2, '0')}-${String(dHaceDoceMeses.getDate()).padStart(2, '0')}`;
 
   const filas = localidades.map(loc => {
     const visitasDeLocalidad = cache.visitasLocalidad.filter(v => v.localidad === loc).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
@@ -5602,7 +5602,7 @@ function renderPanoramaVisitas(localidades) {
       cantClientes: cache.clientes.filter(c => c.localidad === loc).length,
       ultima: ultima ? ultima.fecha : null,
       diasSinVisitar: ultima ? diasEntreFechaYHoy(ultima.fecha) : null,
-      visitasUltimos6Meses: visitasDeLocalidad.filter(v => v.fecha >= corteSeisMeses).length,
+      visitasUltimos12Meses: visitasDeLocalidad.filter(v => v.fecha >= corteDoceMeses).length,
     };
   }).sort((a, b) => {
     if (a.diasSinVisitar === null && b.diasSinVisitar === null) return a.localidad.localeCompare(b.localidad);
@@ -5617,7 +5617,7 @@ function renderPanoramaVisitas(localidades) {
       <td>${f.cantClientes}</td>
       <td>${f.ultima ? fechaDDMMAAAA(f.ultima) : '<span class="hint">Nunca visitada</span>'}</td>
       <td>${f.diasSinVisitar === null ? '—' : f.diasSinVisitar}</td>
-      <td>${f.visitasUltimos6Meses}</td>
+      <td>${f.visitasUltimos12Meses}</td>
     </tr>
   `).join('') || '<tr><td colspan="5" class="hint">Todavía no hay localidades cargadas.</td></tr>';
 }
