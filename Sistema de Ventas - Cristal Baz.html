@@ -229,7 +229,7 @@
   // permite, mirando la barra de arriba (o la pantalla de login), notar si
   // alguien está usando una copia vieja que todavía no tiene los últimos
   // cambios.
-  const BUILD_VERSION = '2026-12-21-a';
+  const BUILD_VERSION = '2026-12-21-b';
 
   // ============================================================
   // TODO: reemplazar por los datos reales del proyecto de Supabase
@@ -300,7 +300,7 @@
     <button class="btn-tab" data-tab="ventas" data-vendedor-oculto>Análisis de Ventas</button>
     <button class="btn-tab" data-tab="resumenmes" data-vendedor-oculto>📅 Resumen de Mes</button>
     <button class="btn-tab" data-tab="rentabilidad" data-solo-yo-oculto style="display:none;">💰 Rentabilidad</button>
-    <a class="btn-tab" href="https://script.google.com/macros/s/AKfycbzPu6rhgC8KB9alvvkUxH9Hl7Gh_LWmZkSMo37E0tuHh7g74NAlD4ZWpmInDX3BRbYA/exec" target="_blank" rel="noopener" style="text-decoration:none; display:inline-block;" title="Abre la app de comisiones en una pestaña nueva">💵 Mis comisiones ↗</a>
+    <a class="btn-tab" id="btnMisComisiones" href="https://script.google.com/macros/s/AKfycbzPu6rhgC8KB9alvvkUxH9Hl7Gh_LWmZkSMo37E0tuHh7g74NAlD4ZWpmInDX3BRbYA/exec" target="_blank" rel="noopener" style="text-decoration:none; display:inline-block;" title="Abre la app de comisiones en una pestaña nueva">💵 Mis comisiones ↗</a>
   </div>
 
   <!-- ===================== CENTRO DE CONTACTOS ===================== -->
@@ -2503,6 +2503,18 @@ document.querySelectorAll('.btn-tab[data-tab]').forEach(btn => {
     document.querySelectorAll('.tab-panel').forEach(p => p.style.display = 'none');
     document.getElementById('tab-' + btn.dataset.tab).style.display = 'block';
   });
+});
+
+// "Mis comisiones": abre la app de comisiones pasándole la sesión actual (en el # del link,
+// que no viaja a ningún servidor ni queda en registros) para que entre sin pedir PIN.
+document.getElementById('btnMisComisiones').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const base = e.currentTarget.href.split('#')[0];
+  const w = window.open('', '_blank');
+  let token = '';
+  try { const { data } = await sb.auth.getSession(); token = data?.session?.access_token || ''; } catch (_) {}
+  const url = token ? base + '#t=' + encodeURIComponent(token) : base;
+  if (w) { w.opener = null; w.location.href = url; } else { window.location.href = url; }
 });
 
 // ---------------- Clientes ----------------
