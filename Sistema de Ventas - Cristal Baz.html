@@ -607,7 +607,7 @@
   <!-- ===================== VISITAS A LOCALIDADES ===================== -->
   <section id="tab-visitas" class="tab-panel" style="display:none;">
     <div class="card">
-      <h2>📍 Registrar visita</h2>
+      <h2 id="vstFormTitulo">📍 Registrar visita</h2>
       <p class="hint">Elegí la Localidad, la fecha, y tildá qué ópticas de esa localidad visitaste ese día. Un viaje con varias paradas en la misma localidad queda como un solo registro.</p>
       <div class="field-row">
         <div class="field"><label>Localidad</label><select id="vstLocalidad"><option value="">Elegí una localidad...</option></select></div>
@@ -618,7 +618,10 @@
         <div class="checkbox-grid checkbox-grid-scroll" id="vstClientesLista"><span class="hint">Elegí primero la Localidad de arriba.</span></div>
       </div>
       <div class="field"><label>Notas (opcional)</label><textarea id="vstDetalle" rows="2" placeholder="Ej: buen recibimiento, pidieron catálogo actualizado..."></textarea></div>
-      <div class="actions"><button class="btn-primary" id="btnVstRegistrar">Registrar visita</button></div>
+      <div class="actions">
+        <button class="btn-primary" id="btnVstRegistrar">Registrar visita</button>
+        <button type="button" class="btn-secondary" id="btnVstCancelarEdicion" style="display:none;">Cancelar edición</button>
+      </div>
     </div>
 
     <div class="card">
@@ -2158,6 +2161,13 @@ const DB_RAW = {
   deleteLocalidadPropia: async (id) => { const { error } = await sb.from('localidades_ventas').delete().eq('id', id); if (error) throw error; },
   listVisitasLocalidad: async () => { const { data, error } = await sb.from('visitas_localidad').select('*').order('fecha', { ascending: false }); if (error) throw error; return data; },
   createVisitaLocalidad: async (payload) => { const { error } = await sb.from('visitas_localidad').insert(payload); if (error) throw error; },
+  // El .select() es para darse cuenta si no se guardó: cuando los permisos de
+  // la base no dejan editar, Supabase no devuelve error, solo 0 filas.
+  updateVisitaLocalidad: async (id, payload) => {
+    const { data, error } = await sb.from('visitas_localidad').update(payload).eq('id', id).select('id');
+    if (error) throw error;
+    if (!data.length) throw new Error('No se guardó el cambio: tu usuario no tiene permiso para editar esta visita.');
+  },
   deleteVisitaLocalidad: async (id) => { const { error } = await sb.from('visitas_localidad').delete().eq('id', id); if (error) throw error; },
 
   // Sucursales
@@ -5573,7 +5583,38 @@ function diasEntreFechaYHoy(fechaISO) {
   return Math.floor((hoyUTC - desdeUTC) / 86400000);
 }
 
+let visitaEnEdicion = null; // null = registrando una nueva; si no, la visita que se está corrigiendo
+
+function terminarEdicionVisita() {
+  if (!visitaEnEdicion) return;
+  visitaEnEdicion = null;
+  document.getElementById('vstFormTitulo').textContent = '📍 Registrar visita';
+  document.getElementById('btnVstRegistrar').textContent = 'Registrar visita';
+  document.getElementById('btnVstCancelarEdicion').style.display = 'none';
+  document.getElementById('vstDetalle').value = '';
+  document.getElementById('vstFecha').value = '';
+}
+
+function editarVisita(id) {
+  const v = cache.visitasLocalidad.find(x => x.id === id);
+  if (!v) return;
+  visitaEnEdicion = v;
+  const sel = document.getElementById('vstLocalidad');
+  if (![...sel.options].some(o => o.value === v.localidad)) sel.add(new Option(v.localidad, v.localidad));
+  sel.value = v.localidad;
+  document.getElementById('vstFecha').value = (v.fecha || '').toString().slice(0, 10);
+  document.getElementById('vstDetalle').value = v.detalle || '';
+  renderVstClientesLista();
+  document.getElementById('vstFormTitulo').textContent = '✏️ Editar visita';
+  document.getElementById('btnVstRegistrar').textContent = 'Guardar cambios';
+  document.getElementById('btnVstCancelarEdicion').style.display = '';
+  document.getElementById('vstFormTitulo').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.getElementById('btnVstCancelarEdicion').addEventListener('click', () => refreshVisitasTab().catch(reportError));
+
 async function refreshVisitasTab() {
+  terminarEdicionVisita();
   const localidades = localidadesDisponibles().sort();
   document.getElementById('vstLocalidad').innerHTML = '<option value="">Elegí una localidad...</option>' + localidades.map(l => `<option value="${l}">${l}</option>`).join('');
   if (!document.getElementById('vstFecha').value) {
@@ -5592,9 +5633,12 @@ function renderVstClientesLista() {
   const localidad = document.getElementById('vstLocalidad').value;
   const cont = document.getElementById('vstClientesLista');
   if (!localidad) { cont.innerHTML = '<span class="hint">Elegí primero la Localidad de arriba.</span>'; return; }
-  const clientesDeLocalidad = cache.clientes.filter(c => c.localidad === localidad).sort((a, b) => a.razon_social.localeCompare(b.razon_social));
+  // Al editar, las ópticas ya marcadas vienen tildadas — incluso si después
+  // se les cambió la localidad en su ficha.
+  const marcadas = new Set(visitaEnEdicion && visitaEnEdicion.localidad === localidad ? visitaEnEdicion.clientes_visitados || [] : []);
+  const clientesDeLocalidad = cache.clientes.filter(c => c.localidad === localidad || marcadas.has(c.id)).sort((a, b) => a.razon_social.localeCompare(b.razon_social));
   cont.innerHTML = clientesDeLocalidad.map(c => `
-    <label class="checkbox-chip"><input type="checkbox" value="${c.id}" data-vst-cliente> ${c.razon_social}</label>
+    <label class="checkbox-chip"><input type="checkbox" value="${c.id}" data-vst-cliente ${marcadas.has(c.id) ? 'checked' : ''}> ${c.razon_social}</label>
   `).join('') || '<span class="hint">No hay clientes cargados en esta Localidad. Podés registrar la visita igual (por ejemplo, una recorrida de prospección).</span>';
 }
 document.getElementById('vstLocalidad').addEventListener('change', renderVstClientesLista);
@@ -5656,10 +5700,13 @@ function renderHistorialVisitas() {
       <td>${v.localidad}</td>
       <td>${nombresClientes.join(', ') || '—'}</td>
       <td>${v.detalle || '—'}</td>
-      <td>${puedeBorrar ? `<button class="btn-link btn-danger" data-borrar-visita="${v.id}">Eliminar</button>` : ''}</td>
+      <td>${puedeBorrar || (currentProfile && v.creado_por === currentProfile.id) ? `<button class="btn-link" data-editar-visita="${v.id}">Editar</button> ` : ''}${puedeBorrar ? `<button class="btn-link btn-danger" data-borrar-visita="${v.id}">Eliminar</button>` : ''}</td>
     </tr>`;
   }).join('') || '<tr><td colspan="5" class="hint">Todavía no hay visitas registradas.</td></tr>';
 
+  document.querySelectorAll('[data-editar-visita]').forEach(btn => {
+    btn.addEventListener('click', () => editarVisita(btn.dataset.editarVisita));
+  });
   document.querySelectorAll('[data-borrar-visita]').forEach(btn => {
     btn.addEventListener('click', async () => {
       if (!confirm('¿Eliminar este registro de visita?')) return;
@@ -5734,20 +5781,28 @@ document.getElementById('btnVstRegistrar').addEventListener('click', async () =>
   const clientesVisitados = Array.from(document.querySelectorAll('[data-vst-cliente]:checked')).map(chk => chk.value);
   if (!localidad) { alert('Elegí la Localidad.'); return; }
   if (!fecha) { alert('Elegí la fecha.'); return; }
+  // Al editar, se conservan las ópticas de la visita que este usuario no ve
+  // en la lista (por ejemplo, de otra sucursal), para no borrarlas sin querer.
+  if (visitaEnEdicion && visitaEnEdicion.localidad === localidad) {
+    const enPantalla = new Set(Array.from(document.querySelectorAll('[data-vst-cliente]')).map(chk => chk.value));
+    clientesVisitados.push(...(visitaEnEdicion.clientes_visitados || []).filter(id => !enPantalla.has(id)));
+  }
   const hayClientesEnLocalidad = cache.clientes.some(c => c.localidad === localidad);
   if (hayClientesEnLocalidad && !clientesVisitados.length) { alert('Tildá al menos una óptica visitada.'); return; }
+  const datos = {
+    localidad,
+    fecha,
+    clientes_visitados: clientesVisitados,
+    detalle: document.getElementById('vstDetalle').value.trim() || null,
+  };
+  const editando = visitaEnEdicion;
   try {
-    await DB.createVisitaLocalidad({
-      localidad,
-      fecha,
-      clientes_visitados: clientesVisitados,
-      detalle: document.getElementById('vstDetalle').value.trim() || null,
-      creado_por: currentProfile ? currentProfile.id : null,
-    });
+    if (editando) await DB.updateVisitaLocalidad(editando.id, datos);
+    else await DB.createVisitaLocalidad({ ...datos, creado_por: currentProfile ? currentProfile.id : null });
     document.getElementById('vstDetalle').value = '';
     document.querySelectorAll('[data-vst-cliente]:checked').forEach(chk => { chk.checked = false; });
     await refreshVisitasTab();
-    alert('Visita registrada correctamente.');
+    alert(editando ? 'Visita actualizada correctamente.' : 'Visita registrada correctamente.');
   } catch (e) { reportError(e); }
 });
 
